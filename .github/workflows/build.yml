@@ -1,10 +1,9 @@
-
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [ main, master ]
 
 jobs:
   build:
@@ -21,14 +20,15 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract ZIP
+      - name: Extract corrected project ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p _build_src
-          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ZIP proyek tidak ditemukan"
+          ZIP_FILE="DroidAssistant-KOTLIN-FIX.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::Upload DroidAssistant-KOTLIN-FIX.zip ke root repository."
+            ls -la
             exit 1
           fi
           unzip -o "$ZIP_FILE" -d _build_src
@@ -37,15 +37,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SETTINGS=$(find _build_src -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-          if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle tidak ditemukan"
+          PROJECT_DIR="_build_src/DroidAssistant"
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "::error::settings.gradle tidak ditemukan pada struktur ZIP yang diharapkan."
+            find _build_src -maxdepth 5 -type f
             exit 1
           fi
-          PROJECT_DIR=$(dirname "$SETTINGS")
           gradle -p "$PROJECT_DIR" assembleDebug
-          APK=$(find "$PROJECT_DIR" -name '*-debug.apk' -print -quit)
-          test -n "$APK"
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
           mkdir -p output
           cp "$APK" output/DroidAssistant-debug.apk
 
@@ -53,3 +53,4 @@ jobs:
         with:
           name: DroidAssistant-debug
           path: output/DroidAssistant-debug.apk
+          if-no-files-found: error
