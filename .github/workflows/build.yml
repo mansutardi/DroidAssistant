@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -23,18 +23,31 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Locate Android project and build APK
+      - name: Extract project ZIP and build APK
         shell: bash
         run: |
-          echo "Repository files:"
-          find . -maxdepth 4 -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print
+          set -euo pipefail
 
-          SETTINGS_FILE="$(find . -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print -quit)"
+          mkdir -p _build_src
+          shopt -s nullglob
+          archives=( *.zip )
+
+          if [ ${#archives[@]} -eq 0 ]; then
+            echo "::error::Tidak ada file ZIP di root repository."
+            ls -la
+            exit 1
+          fi
+
+          for archive in "${archives[@]}"; do
+            echo "Extracting: $archive"
+            unzip -o "$archive" -d _build_src
+          done
+
+          SETTINGS_FILE="$(find _build_src -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print -quit)"
 
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "::error::settings.gradle tidak ditemukan. Pastikan isi ZIP proyek diunggah ke repository."
-            echo "Isi repository:"
-            ls -la
+            echo "::error::ZIP sudah diekstrak, tetapi settings.gradle tidak ditemukan."
+            find _build_src -maxdepth 5 -type f | head -200
             exit 1
           fi
 
@@ -43,9 +56,19 @@ jobs:
 
           gradle -p "$PROJECT_DIR" assembleDebug
 
-      - name: Upload APK
+          APK_FILE="$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*-debug.apk' -print -quit)"
+          if [ -z "$APK_FILE" ]; then
+            echo "::error::Build selesai tetapi file APK tidak ditemukan."
+            exit 1
+          fi
+
+          mkdir -p output
+          cp "$APK_FILE" output/DroidAssistant-debug.apk
+          echo "APK ready: output/DroidAssistant-debug.apk"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: DroidAssistant-debug
-          path: '**/app/build/outputs/apk/debug/app-debug.apk'
+          path: output/DroidAssistant-debug.apk
           if-no-files-found: error
