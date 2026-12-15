@@ -27,44 +27,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p _build_src
           shopt -s nullglob
           archives=( *.zip )
-
           if [ ${#archives[@]} -eq 0 ]; then
-            echo "::error::Tidak ada file ZIP di root repository."
+            echo "::error::No project ZIP found in repository root."
             ls -la
             exit 1
           fi
-
           for archive in "${archives[@]}"; do
             echo "Extracting: $archive"
             unzip -o "$archive" -d _build_src
           done
-
-          SETTINGS_FILE="$(find _build_src -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print -quit)"
-
+          SETTINGS_FILE="$(find _build_src -type f \\( -name 'settings.gradle' -o -name 'settings.gradle.kts' \\) -print -quit)"
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "::error::ZIP sudah diekstrak, tetapi settings.gradle tidak ditemukan."
+            echo "::error::settings.gradle was not found after extracting ZIP."
             find _build_src -maxdepth 5 -type f | head -200
             exit 1
           fi
-
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          echo "Project directory: $PROJECT_DIR"
-
+          echo "Building project at: $PROJECT_DIR"
           gradle -p "$PROJECT_DIR" assembleDebug
-
           APK_FILE="$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*-debug.apk' -print -quit)"
           if [ -z "$APK_FILE" ]; then
-            echo "::error::Build selesai tetapi file APK tidak ditemukan."
+            echo "::error::APK output was not found."
             exit 1
           fi
-
           mkdir -p output
           cp "$APK_FILE" output/DroidAssistant-debug.apk
-          echo "APK ready: output/DroidAssistant-debug.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
